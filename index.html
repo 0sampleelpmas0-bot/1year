@@ -638,8 +638,8 @@ const CONFIG = {
   /* Put an mp3 in the same folder and write its name here, e.g. "our-song.mp3". Leave "" to hide the music button. */
   music: { src: "our-song.mp3", title: "Our song", volume: 0.6 },
 
-  /* Optional: to see tries made on HER phone, make a free Firebase Realtime Database (rules: read/write true), paste its URL here, e.g. https://xxxx-default-rtdb.firebaseio.com. Leave "" and the log only shows tries from the browser you are using. */
-  sync: { url: "" },
+  /* Optional: to see tries made on HER phone, paste your Google Apps Script web app URL here (ends in /exec). Leave "" and the log only shows tries from the browser you are using. */
+  sync: { url: "https://script.google.com/macros/s/AKfycbxa83omApQNeJg1tUyvZ0kWiiX4wCxoJvKWnLaae560M2tgxUbZQtIs4Y3lwIuRrn9WAQ/exec" },
 
   heroLine: "Best year of my life, and its not even close",
   /* value: "auto" counts the days since startDate by itself */
@@ -1347,7 +1347,9 @@ const store = {
   get() { try { const d = JSON.parse(localStorage.getItem(LK)) || {}; return { pass: d.pass || {}, no: d.no || {} }; } catch (e) { return { pass: {}, no: {} }; } },
   put(d) { try { localStorage.setItem(LK, JSON.stringify(d)); } catch (e) {} }
 };
-const remote = (m, p, b) => SYNC ? fetch(`${SYNC}/${p}.json`, { method: m, body: b ? JSON.stringify(b) : undefined, keepalive: true }).then(r => r.json()).catch(() => null) : Promise.resolve(null);
+const remote = (m, p, b) => !SYNC ? Promise.resolve(null)
+  : m === "GET" ? fetch(`${SYNC}?p=${p}`).then(r => r.json()).catch(() => null)
+  : fetch(SYNC, { method: "POST", mode: "no-cors", keepalive: true, headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ m, p, b }) }).then(() => null).catch(() => null);
 function device() {
   const u = navigator.userAgent;
   const os = /iPhone|iPad|iPod/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /Mac OS/.test(u) ? "Mac" : /Linux/.test(u) ? "Linux" : "Unknown device";
@@ -1395,7 +1397,7 @@ async function renderAdm() {
     const noBox = old ? "" : `<div class="ses-no"><b>${n}</b> ${n === 1 ? "No press" : "No presses"}${g.no && g.no.yes ? "<i>then said yes</i>" : ""}${g.no ? `<button type="button" data-k="no" data-id="${g.id}" aria-label="Remove No count">${X}</button>` : ""}</div>`;
     return `<div class="ses"><div class="ses-h"><div><b>${head}</b><small>${esc(g.dev)} · ${tries.length} passcode ${tries.length === 1 ? "try" : "tries"}</small></div>${noBox}</div>${tries.length ? tries.map((r, i) => row(r.id, esc(r.v), r.ok ? "correct" : "wrong", `Try ${i + 1} · ${fmt(r.t)}`)).join("") : '<p class="lr-empty">No passcode tries recorded.</p>'}</div>`;
   }).join("") : '<p class="lr-empty">Nothing yet.</p>';
-  $("#admNote").textContent = SYNC ? (live ? "" : "Couldn't reach the database. Showing this device only.") : "Showing this device only. Add a database link in CONFIG.sync to see tries from her phone.";
+  $("#admNote").textContent = SYNC ? (live ? "" : "Couldn't reach the Google Sheet. Showing this device only.") : "Showing this device only. Add your Apps Script link in CONFIG.sync to see tries from her phone.";
 }
 adm.addEventListener("click", e => {
   if (e.target.closest(".adm-x") || e.target === adm) return closeAdm();
