@@ -461,8 +461,22 @@ footer{text-align:center;padding:40px 6vw 50px;font-size:13px;letter-spacing:.15
 .lr svg,.adm-x svg{width:14px;stroke:#fff7f2;fill:none;stroke-width:1.8;stroke-linecap:round}
 .adm-x{position:absolute;right:0;top:-60px;width:44px;height:44px}
 .lr-empty{opacity:.5;padding:14px 0;border-top:1px solid rgba(255,247,242,.12)}
+.adm-t{font:300 28px Fraunces,serif;margin-bottom:18px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:30px}
+.sum div{padding:18px;border:1px solid rgba(255,247,242,.14);border-radius:16px;background:rgba(255,247,242,.03)}
+.sum b{display:block;font:300 44px/1.1 Fraunces,serif;color:#ffc2d1}
+.sum span{display:block;margin-top:6px;font-size:13px;line-height:1.4;opacity:.65}
+.ses{margin-bottom:22px;padding:6px 20px 8px;border:1px solid rgba(255,247,242,.14);border-radius:18px;background:rgba(255,247,242,.03)}
+.ses-h{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0}
+.ses-h>div>b{font:400 20px Fraunces,serif}
+.ses-h small{display:block;margin-top:5px;font-size:13px;opacity:.6}
+.ses-no{display:flex;align-items:center;gap:8px;flex-shrink:0;padding:6px 6px 6px 16px;border-radius:999px;background:rgba(226,85,123,.22);font-size:14px;transition:opacity .25s}
+.ses-no b{font:400 22px Fraunces,serif}
+.ses-no i{font-style:normal;font-size:12px;color:#ffc2d1}
+.ses-no button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,247,242,.25);background:none;display:flex;align-items:center;justify-content:center}
+.ses-no button svg{width:12px;stroke:#fff7f2;fill:none;stroke-width:1.8;stroke-linecap:round}
 .adm-note{margin-top:40px;font-size:13px;opacity:.5}
-@media (max-width:760px){.adm-grid{grid-template-columns:1fr;gap:34px}}
+@media (max-width:760px){.sum{gap:8px}.sum div{padding:12px}.sum b{font-size:32px}.sum span{font-size:11px}.ses{padding:4px 14px 6px}.ses-h{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -1341,7 +1355,7 @@ function device() {
   return `${os}, ${br}, ${screen.width}x${screen.height}`;
 }
 function logPass(v, ok) {
-  const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), e = { t: Date.now(), v, ok, dev: device() };
+  const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), e = { t: Date.now(), v, ok, s: SESS, dev: device() };
   const d = store.get(); d.pass[id] = e; store.put(d); remote("PUT", "pass/" + id, e);
 }
 let noRec = null;
@@ -1356,7 +1370,7 @@ cmd.innerHTML = '<input type="text" autocomplete="off" autocapitalize="off" spel
 const cmdIn = cmd.firstChild;
 const adm = document.createElement("div");
 adm.className = "adm";
-adm.innerHTML = `<div class="adm-in"><button class="adm-x" type="button" aria-label="Close">${X}</button><div class="adm-grid"><div class="adm-col"><h3>Passcode tries</h3><div id="lsPass"></div></div><div class="adm-col"><h3>Times she pressed No</h3><div id="lsNo"></div></div></div><p class="adm-note" id="admNote"></p></div>`;
+adm.innerHTML = `<div class="adm-in"><button class="adm-x" type="button" aria-label="Close">${X}</button><h3 class="adm-t">Secret log</h3><div class="sum" id="lsSum"></div><div id="lsSes"></div><p class="adm-note" id="admNote"></p></div>`;
 document.body.append(cmd, adm);
 
 const fmt = t => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", second: "2-digit" });
@@ -1367,10 +1381,20 @@ async function renderAdm() {
     const [p, n] = await Promise.all([remote("GET", "pass"), remote("GET", "no")]);
     if (p !== null || n !== null) { d = { pass: p || {}, no: n || {} }; live = true; }
   }
-  const P = toList(d.pass).sort((a, b) => b.t - a.t), N = toList(d.no).sort((a, b) => b.last - a.last);
-  const row = (k, id, main, tag, sub) => `<div class="lr"><div><b>${main}</b>${tag ? `<i>${tag}</i>` : ""}<small>${sub}</small></div><button type="button" data-k="${k}" data-id="${id}" aria-label="Remove">${X}</button></div>`;
-  $("#lsPass").innerHTML = P.length ? P.map(r => row("pass", r.id, esc(r.v), r.ok ? "correct" : "", `${fmt(r.t)}<br>${esc(r.dev)}`)).join("") : '<p class="lr-empty">Nothing yet.</p>';
-  $("#lsNo").innerHTML = N.length ? N.map(r => row("no", r.id, `${r.n} ${r.n === 1 ? "try" : "tries"}`, r.yes ? "then said yes" : "", `${fmt(r.t)}${r.last - r.t > 1500 ? " to " + fmt(r.last) : ""}<br>${esc(r.dev)}`)).join("") : '<p class="lr-empty">Nothing yet.</p>';
+  const P = toList(d.pass), N = toList(d.no);
+  const S = {}, grp = id => S[id] || (S[id] = { id, pass: [], no: null, t: Infinity, last: 0, dev: "" });
+  P.forEach(r => { const g = grp(r.s || "old"); g.pass.push(r); g.t = Math.min(g.t, r.t); g.last = Math.max(g.last, r.t); g.dev = g.dev || r.dev; });
+  N.forEach(r => { const g = grp(r.id); g.no = r; g.t = Math.min(g.t, r.t); g.last = Math.max(g.last, r.last); g.dev = g.dev || r.dev; });
+  const G = Object.values(S).sort((a, b) => (b.id === "old" ? -1 : 0) - (a.id === "old" ? -1 : 0) || b.last - a.last);
+  const totalNo = N.reduce((a, r) => a + (r.n || 0), 0), wrong = P.filter(r => !r.ok).length, nSes = G.filter(g => g.id !== "old").length;
+  $("#lsSum").innerHTML = `<div><b>${totalNo}</b><span>times she pressed No, all sessions ever</span></div><div><b>${P.length}</b><span>passcode tries (${wrong} wrong)</span></div><div><b>${nSes}</b><span>${nSes === 1 ? "session" : "sessions"}</span></div>`;
+  const row = (id, main, tag, sub) => `<div class="lr"><div><b>${main}</b>${tag ? `<i>${tag}</i>` : ""}<small>${sub}</small></div><button type="button" data-k="pass" data-id="${id}" aria-label="Remove">${X}</button></div>`;
+  $("#lsSes").innerHTML = G.length ? G.map(g => {
+    const old = g.id === "old", n = g.no ? g.no.n : 0, tries = g.pass.sort((a, b) => a.t - b.t);
+    const head = old ? "Earlier tries (session not recorded)" : fmt(g.t) + (g.last - g.t > 1500 ? " to " + fmt(g.last) : "");
+    const noBox = old ? "" : `<div class="ses-no"><b>${n}</b> ${n === 1 ? "No press" : "No presses"}${g.no && g.no.yes ? "<i>then said yes</i>" : ""}${g.no ? `<button type="button" data-k="no" data-id="${g.id}" aria-label="Remove No count">${X}</button>` : ""}</div>`;
+    return `<div class="ses"><div class="ses-h"><div><b>${head}</b><small>${esc(g.dev)} · ${tries.length} passcode ${tries.length === 1 ? "try" : "tries"}</small></div>${noBox}</div>${tries.length ? tries.map((r, i) => row(r.id, esc(r.v), r.ok ? "correct" : "wrong", `Try ${i + 1} · ${fmt(r.t)}`)).join("") : '<p class="lr-empty">No passcode tries recorded.</p>'}</div>`;
+  }).join("") : '<p class="lr-empty">Nothing yet.</p>';
   $("#admNote").textContent = SYNC ? (live ? "" : "Couldn't reach the database. Showing this device only.") : "Showing this device only. Add a database link in CONFIG.sync to see tries from her phone.";
 }
 adm.addEventListener("click", e => {
@@ -1378,7 +1402,7 @@ adm.addEventListener("click", e => {
   const b = e.target.closest("[data-id]"); if (!b) return;
   const k = b.dataset.k, id = b.dataset.id, d = store.get();
   delete d[k][id]; store.put(d);
-  b.closest(".lr").style.opacity = 0;
+  b.closest(".lr, .ses-no").style.opacity = 0;
   Promise.resolve(remote("DELETE", k + "/" + id)).then(() => setTimeout(renderAdm, 220));
 });
 let admT = 0;
